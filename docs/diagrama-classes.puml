@@ -1,0 +1,141 @@
+@startuml diagrama-classes
+skinparam classAttributeIconSize 0
+skinparam defaultFontName Arial
+skinparam defaultFontSize 12
+skinparam shadowing false
+skinparam nodesep 40
+skinparam ranksep 60
+skinparam class {
+  BackgroundColor #F7FAFF
+  BorderColor #3D85C6
+  ArrowColor #333333
+  HeaderBackgroundColor #DCEAF7
+}
+title Sistema de Atendimento Médico — Diagrama de classes
+
+package "model" {
+  abstract class Usuario {
+    - id : int
+    - nome : String
+    - email : String
+    - senha : String
+    - criadoEm : LocalDateTime
+    --
+    + {abstract} getPerfil() : Perfil
+    + getters / setters com validação
+    + toString() : String
+  }
+  class Medico {
+    - crm : String
+    - especialidade : String
+    --
+    + getPerfil() : Perfil
+    + toString() : String
+  }
+  class Secretaria {
+    + getPerfil() : Perfil
+  }
+  class Paciente {
+    - cpf : String
+    - telefone : String
+    --
+    + getPerfil() : Perfil
+    + getCpfFormatado() : String
+    + toString() : String
+  }
+  class Consulta {
+    - id : int
+    - paciente : Paciente
+    - medico : Medico
+    - dataHora : LocalDateTime
+    - status : StatusConsulta
+    - observacoes : String
+    --
+    + cancelar() : void
+    + registrarAtendimento(medico : Medico, observacoes : String) : void
+    + toString() : String
+  }
+  enum Perfil {
+    MEDICO
+    SECRETARIA
+    PACIENTE
+    --
+    + getValorBanco() : String
+    + {static} deValorBanco(valor : String) : Perfil
+  }
+  enum StatusConsulta {
+    AGENDADA
+    REALIZADA
+    CANCELADA
+    --
+    + getValorBanco() : String
+    + {static} deValorBanco(valor : String) : StatusConsulta
+  }
+}
+
+package "dao" {
+  interface "Dao<T>" as Dao {
+    + inserir(obj : T) : T
+    + atualizar(obj : T) : void
+    + excluir(id : int) : void
+    + buscarPorId(id : int) : Optional<T>
+    + listarTodos() : List<T>
+  }
+  class UsuarioDAO {
+    + buscarPorEmail(email : String) : Optional<Usuario>
+    + listarPorPerfil(perfil : Perfil) : List<Usuario>
+    + autenticar(email : String, senha : String) : Optional<Usuario>
+    - montarUsuario(rs : ResultSet) : Usuario
+  }
+  class ConsultaDAO {
+    + listarPorMedico(medicoId : int) : List<Consulta>
+    + listarPorPaciente(pacienteId : int) : List<Consulta>
+    + listarPorData(data : LocalDate) : List<Consulta>
+    + existeConsultaNoHorario(medicoId : int, dataHora : LocalDateTime) : boolean
+    - montarConsulta(rs : ResultSet) : Consulta
+  }
+}
+
+package "service" {
+  class ConsultaService {
+    - consultaDAO : ConsultaDAO
+    - relogio : Clock
+    --
+    + agendar(paciente, medico, dataHora) : Consulta
+    + cancelar(consultaId : int) : Consulta
+    + registrarAtendimento(consultaId, medico, observacoes) : Consulta
+    + listarTodas() / listarPorMedico() / listarPorPaciente() / listarPorData()
+  }
+}
+
+package "exception" {
+  class RegraNegocioException
+  class PersistenciaException
+  class RuntimeException
+}
+
+package "db" {
+  class ConexaoBD <<final>> {
+    + {static} getConnection() : Connection
+  }
+}
+
+Usuario <|-- Medico
+Usuario <|-- Secretaria
+Usuario <|-- Paciente
+Consulta "0..*" --> "1" Paciente : paciente
+Consulta "0..*" --> "1" Medico : medico
+Consulta --> StatusConsulta
+Usuario ..> Perfil
+
+Dao <|.. UsuarioDAO : <<bind>> T = Usuario
+Dao <|.. ConsultaDAO : <<bind>> T = Consulta
+UsuarioDAO ..> Usuario : cria a subclasse
+ConsultaDAO ..> Consulta : monta com JOIN
+UsuarioDAO ..> ConexaoBD
+ConsultaDAO ..> ConexaoBD
+ConsultaService --> ConsultaDAO
+RuntimeException <|-- RegraNegocioException
+RuntimeException <|-- PersistenciaException
+ConsultaService ..> RegraNegocioException : lança
+@enduml
